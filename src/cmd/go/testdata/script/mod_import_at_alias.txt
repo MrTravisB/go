@@ -1,0 +1,213 @@
+# Test @/ import alias for referencing packages in the current module.
+# The @/ prefix expands to the current module path, allowing shorter imports
+# like "@/pkg" instead of "example.com/mymodule/pkg".
+
+env GO111MODULE=on
+
+# Basic @/ import should build and run correctly
+cd basic
+go build -v .
+stderr 'example.com/basic/pkg'
+exec ./basic
+stdout 'Hello from pkg!'
+
+# go run should also work with @/ imports
+go run .
+stdout 'Hello from pkg!'
+
+# Verify go list shows the expanded import path in dependencies
+go list -json .
+stdout '"example.com/basic/pkg"'
+
+# Nested @/ imports should work (e.g., @/internal/utils)
+cd ../nested
+go build -v .
+stderr 'example.com/nested/internal/utils'
+stderr 'example.com/nested/internal/helpers'
+exec ./nested
+stdout 'Hello from utils!'
+stdout 'Goodbye from helpers!'
+
+# @/ in test files should work
+cd ../withtest
+go test -v ./pkg
+stdout 'PASS'
+
+# go install should work with @/ imports
+cd ../basic
+go install .
+exists $GOPATH/bin/basic$GOEXE
+
+# @version syntax should still error (we only allow @/)
+! go build example.com/basic@v1.0.0
+stderr 'can only use path@version syntax'
+
+# @ in the middle of a path should still error
+cd ../badimport
+! go build .
+stderr 'can only use path@version syntax'
+
+# Workspace mode: @/ should resolve to the module containing the file
+# Note: must cd into each module directory for @/ to resolve correctly
+cd ../workspace/moda
+go build -v -o moda_bin .
+stderr 'example.com/moda/pkg'
+exec ./moda_bin
+stdout 'Hello from moda/pkg!'
+
+cd ../modb
+go build -v -o modb_bin .
+stderr 'example.com/modb/lib'
+exec ./modb_bin
+stdout 'Hello from modb/lib!'
+
+# @/ outside a module should fail with clear error
+cd ../../nomod
+! go build .
+stderr 'go.mod file not found'
+
+-- basic/go.mod --
+module example.com/basic
+
+go 1.25
+-- basic/main.go --
+package main
+
+import (
+	"fmt"
+
+	"@/pkg"
+)
+
+func main() {
+	fmt.Println(pkg.Hello())
+}
+-- basic/pkg/hello.go --
+package pkg
+
+// Hello returns a greeting.
+func Hello() string {
+	return "Hello from pkg!"
+}
+-- nested/go.mod --
+module example.com/nested
+
+go 1.25
+-- nested/main.go --
+package main
+
+import (
+	"fmt"
+
+	"@/internal/utils"
+	"@/internal/helpers"
+)
+
+func main() {
+	fmt.Println(utils.Hello())
+	fmt.Println(helpers.Goodbye())
+}
+-- nested/internal/utils/utils.go --
+package utils
+
+// Hello returns a greeting from utils.
+func Hello() string {
+	return "Hello from utils!"
+}
+-- nested/internal/helpers/helpers.go --
+package helpers
+
+// Goodbye returns a farewell message.
+func Goodbye() string {
+	return "Goodbye from helpers!"
+}
+-- withtest/go.mod --
+module example.com/withtest
+
+go 1.25
+-- withtest/pkg/math.go --
+package pkg
+
+// Add returns the sum of two integers.
+func Add(a, b int) int {
+	return a + b
+}
+-- withtest/pkg/math_test.go --
+package pkg_test
+
+import (
+	"testing"
+
+	"@/pkg"
+)
+
+func TestAdd(t *testing.T) {
+	if pkg.Add(2, 3) != 5 {
+		t.Fatal("Add(2, 3) != 5")
+	}
+}
+-- badimport/go.mod --
+module example.com/badimport
+
+go 1.25
+-- badimport/main.go --
+package main
+
+import "example.com/foo@v1.0.0/bar"
+
+func main() {}
+-- workspace/go.work --
+go 1.25
+
+use ./moda
+use ./modb
+-- workspace/moda/go.mod --
+module example.com/moda
+
+go 1.25
+-- workspace/moda/main.go --
+package main
+
+import (
+	"fmt"
+
+	"@/pkg"
+)
+
+func main() {
+	fmt.Println(pkg.Hello())
+}
+-- workspace/moda/pkg/hello.go --
+package pkg
+
+func Hello() string {
+	return "Hello from moda/pkg!"
+}
+-- workspace/modb/go.mod --
+module example.com/modb
+
+go 1.25
+-- workspace/modb/main.go --
+package main
+
+import (
+	"fmt"
+
+	"@/lib"
+)
+
+func main() {
+	fmt.Println(lib.Hello())
+}
+-- workspace/modb/lib/hello.go --
+package lib
+
+func Hello() string {
+	return "Hello from modb/lib!"
+}
+-- nomod/main.go --
+package main
+
+import "@/pkg"
+
+func main() {}

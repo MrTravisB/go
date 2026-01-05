@@ -275,7 +275,7 @@ func importFromModules(loaderstate *State, ctx context.Context, path string, rs 
 		}
 	}
 
-	if strings.Contains(path, "@") {
+	if strings.Contains(path, "@") && !strings.HasPrefix(path, "@/") {
 		return invalidf("import path %q should not have @version", path)
 	}
 	if build.IsLocalImport(path) {

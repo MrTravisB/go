@@ -856,7 +856,7 @@ func loadPackageData(loaderstate *modload.State, ctx context.Context, path, pare
 		return nil, false, fmt.Errorf("disallowed import path %q", path)
 	}
 
-	if strings.Contains(path, "@") {
+	if strings.Contains(path, "@") && !strings.HasPrefix(path, "@/") {
 		return nil, false, errors.New("can only use path@version syntax with 'go get' and 'go install' in module-aware mode")
 	}
 
