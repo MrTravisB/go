@@ -859,19 +859,9 @@ func Lookup(loaderstate *State, parentPath string, parentIsStd bool, path string
 	}
 
 	// Expand @/ prefix to current module path.
-	// This allows imports like "@/pkg/foo" to reference packages
-	// within the current module without specifying the full module path.
-	if strings.HasPrefix(path, "@/") {
-		if loaderstate.MainModules == nil || loaderstate.MainModules.Len() == 0 {
-			return "", "", fmt.Errorf("@ import requires a module (no go.mod found)")
-		}
-		// Use the module containing the current working directory,
-		// or fall back to the first main module.
-		mainMod := loaderstate.MainModules.ModContainingCWD()
-		if mainMod.Path == "" && loaderstate.MainModules.Len() > 0 {
-			mainMod = loaderstate.MainModules.Versions()[0]
-		}
-		path = mainMod.Path + path[1:] // "@/foo" -> "mymod/foo"
+	path, err = ExpandImportAlias(loaderstate, path)
+	if err != nil {
+		return "", "", err
 	}
 
 	if parentIsStd {
@@ -1681,19 +1671,8 @@ func (ld *loader) pkg(loaderstate *State, ctx context.Context, path string, flag
 	}
 
 	// Expand @/ prefix to current module path.
-	// This allows imports like "@/pkg/foo" to reference packages
-	// within the current module without specifying the full module path.
-	if strings.HasPrefix(path, "@/") {
-		if loaderstate.MainModules != nil && loaderstate.MainModules.Len() > 0 {
-			// Use the module containing the current working directory,
-			// or fall back to the first main module.
-			mainMod := loaderstate.MainModules.ModContainingCWD()
-			if mainMod.Path == "" {
-				mainMod = loaderstate.MainModules.Versions()[0]
-			}
-			path = mainMod.Path + path[1:] // "@/foo" -> "mymod/foo"
-		}
-	}
+	// Errors are ignored here; invalid paths will fail during load.
+	path, _ = ExpandImportAlias(loaderstate, path)
 
 	pkg := ld.pkgCache.Do(path, func() *loadPkg {
 		pkg := &loadPkg{
